@@ -11,7 +11,8 @@ const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY)
 let accessToken    = null
 let projectsPage   = 1
 let cachedStacks   = []
-const ROWS_PER_PAGE = 2   // page size = columns that fit × this
+const MIN_ROWS      = 2   // always load at least this many rows
+const CARD_HEIGHT   = 330 // estimate until real cards have rendered
 let   perPage       = 6
 
 // ── DOM refs ──────────────────────────────────────────────────────
@@ -121,10 +122,28 @@ function gridColumns() {
   return Math.max(1, Math.floor((list.clientWidth + gap) / (min + gap)))
 }
 
-// Fill whole rows; the API caps limit at 20
-const calcPerPage = () => Math.min(20, gridColumns() * ROWS_PER_PAGE)
+// How many rows of cards fit between the top of the grid and the bottom of the window
+function gridRows() {
+  const list  = document.getElementById('projects-list')
+  const cards = list.querySelectorAll('.data-card')
+  const gap   = 20
+  const cardH = cards.length
+    ? Math.max(...[...cards].map(c => c.offsetHeight))
+    : CARD_HEIGHT
+  const top       = list.getBoundingClientRect().top + window.scrollY
+  const reserved  = 80 // room for the pagination bar
+  const available = window.innerHeight - top - reserved
+  return Math.max(MIN_ROWS, Math.floor((available + gap) / (cardH + gap)))
+}
 
-async function loadProjects(page = 1) {
+// Fill the visible area with whole rows; the API caps limit at 20
+function calcPerPage() {
+  const cols = gridColumns()
+  const rows = gridRows()
+  return Math.min(Math.floor(20 / cols) * cols, cols * rows)
+}
+
+async function loadProjects(page = 1, recheck = true) {
   projectsPage = page
   perPage = calcPerPage()
   const list = document.getElementById('projects-list')
@@ -133,6 +152,15 @@ async function loadProjects(page = 1) {
   try {
     const { data, meta } = await api(`/api/projects?page=${page}&limit=${perPage}`)
     renderProjects(data, meta)
+
+    // First load uses an estimated card height; once real cards exist, correct it once
+    if (recheck && data.length) {
+      const next = calcPerPage()
+      if (next !== perPage) {
+        const firstIndex = (page - 1) * perPage
+        return loadProjects(Math.floor(firstIndex / next) + 1, false)
+      }
+    }
   } catch (err) {
     list.innerHTML = `<p class="error">${err.message}</p>`
   }
