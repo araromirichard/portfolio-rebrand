@@ -842,6 +842,129 @@ body.dark-theme {
   font-size: 1rem;
 }
 
+/*=============== PROJECTS – fixed-height cards ===============*/
+.projects__card {
+  height: 520px;
+  overflow: hidden;
+}
+
+.projects__image {
+  flex-shrink: 0;
+}
+
+.projects__img {
+  width: 100%;
+  height: 200px;
+  object-fit: cover;
+  object-position: top;
+  display: block;
+  transition: height .4s;
+}
+
+.projects__content {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.projects__subtitle,
+.projects__title,
+.projects__description,
+.projects__more {
+  flex-shrink: 0;
+}
+
+.projects__title {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.projects__description {
+  font-size: var(--small-font-size);
+  line-height: 1.6;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.projects__more {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  column-gap: .15rem;
+  margin-top: .5rem;
+  padding: 0;
+  background: none;
+  border: none;
+  cursor: pointer;
+  font-family: var(--body-font);
+  font-size: var(--small-font-size);
+  font-weight: var(--font-semi-bold);
+  color: var(--first-color);
+}
+
+.projects__more[hidden] {
+  display: none;
+}
+
+.projects__more:hover {
+  text-decoration: underline;
+}
+
+/* Expanded: shrink the image and let the description scroll inside the card */
+.projects__card--expanded .projects__img {
+  height: 80px;
+}
+
+.projects__card--expanded .projects__description {
+  display: block;
+  -webkit-line-clamp: unset;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding-right: .5rem;
+  scrollbar-width: thin;
+  scrollbar-color: var(--first-color) transparent;
+}
+
+.projects__card--expanded .projects__description::-webkit-scrollbar {
+  width: 4px;
+}
+
+.projects__card--expanded .projects__description::-webkit-scrollbar-thumb {
+  background-color: var(--first-color);
+  border-radius: 4px;
+}
+
+/* Stack tags: at most two rows, scroll if there are more */
+.projects__terminologies {
+  flex-shrink: 0;
+  max-height: 4rem;
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+
+.projects__terminologies::-webkit-scrollbar {
+  display: none;
+}
+
+.projects__buttons {
+  flex-shrink: 0;
+}
+
+@media screen and (min-width: 1150px) {
+  .projects__card {
+    height: 560px;
+  }
+
+  .projects__img {
+    height: 210px;
+  }
+}
+
 /*=============== PROJECTS – dynamic extras ===============*/
 .projects__stack-tag {
   display: inline-block;
@@ -1593,7 +1716,7 @@ body.dark-theme {
   }
 
   .projects__card {
-    padding: 1.2rem 1.2rem 2.5rem;
+    padding: 1.2rem 1.2rem 1.5rem;
   }
 
   .projects__image {
@@ -1601,7 +1724,7 @@ body.dark-theme {
   }
 
   .projects__content {
-    margin-bottom: 2rem;
+    margin-bottom: 1.25rem;
   }
 
   .projects__button {

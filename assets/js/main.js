@@ -198,6 +198,9 @@ function buildProjectCard(p) {
                 <h3 class="projects__subtitle">${escapeHtml(p.subtitle || 'Project')}</h3>
                 <h2 class="projects__title">${escapeHtml(p.title)}</h2>
                 <p class="projects__description">${escapeHtml(p.description || '')}</p>
+                <button type="button" class="projects__more" aria-expanded="false" hidden>
+                    Read more <i class="ri-arrow-down-s-line"></i>
+                </button>
             </div>
             ${stacks ? `<div class="projects__terminologies">${stacks}</div>` : ''}
             ${ghLink}
@@ -278,7 +281,37 @@ function renderProjects({ data, meta }, page) {
     }
 
     scRev.reveal('.projects__card', { interval: 100 })
+    markLongDescriptions()
 }
+
+/* Show "Read more" only on cards whose description is actually cut off */
+function markLongDescriptions() {
+    projectsGrid.querySelectorAll('.projects__card').forEach(card => {
+        if (card.classList.contains('projects__card--expanded')) return
+        const desc = card.querySelector('.projects__description')
+        const more = card.querySelector('.projects__more')
+        if (desc && more) more.hidden = desc.scrollHeight <= desc.clientHeight + 1
+    })
+}
+
+/* Read more / Read less: expands the description into a scrollable area inside the same card height */
+projectsGrid.addEventListener('click', e => {
+    const more = e.target.closest('.projects__more')
+    if (!more) return
+    const card     = more.closest('.projects__card')
+    const expanded = card.classList.toggle('projects__card--expanded')
+    more.setAttribute('aria-expanded', expanded)
+    more.innerHTML = expanded
+        ? 'Read less <i class="ri-arrow-up-s-line"></i>'
+        : 'Read more <i class="ri-arrow-down-s-line"></i>'
+    if (!expanded) card.querySelector('.projects__description').scrollTop = 0
+})
+
+let descResizeTimer
+window.addEventListener('resize', () => {
+    clearTimeout(descResizeTimer)
+    descResizeTimer = setTimeout(markLongDescriptions, 200)
+})
 
 async function loadDynamicProjects(page = 1) {
     if (page === 1 && projectsLoader) projectsLoader.style.display = 'flex'
