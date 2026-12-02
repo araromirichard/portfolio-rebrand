@@ -1,0 +1,23 @@
+name: Keep Supabase active
+
+# Supabase's free tier pauses a project after ~7 days without activity.
+# A daily read keeps it awake. (Uses the public anon key, same as the website.)
+on:
+  schedule:
+    - cron: '0 6 * * *'
+  workflow_dispatch:
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    env:
+      SUPABASE_URL: https://qdprxrhhobghdpyftbzu.supabase.co
+      SUPABASE_ANON_KEY: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InFkcHJ4cmhob2JnaGRweWZ0Ynp1Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTAwMTM0NjAsImV4cCI6MjEwNTU4OTQ2MH0.grMLW8-1LTgFFwm7NmZEYDApiw8UIbaiBXwh4O-NfLg
+    steps:
+      - name: Read one project
+        run: |
+          code=$(curl -s -o /dev/null -w "%{http_code}" --max-time 30 \
+            -H "apikey: $SUPABASE_ANON_KEY" -H "Authorization: Bearer $SUPABASE_ANON_KEY" \
+            "$SUPABASE_URL/rest/v1/projects?select=id&limit=1")
+          echo "HTTP $code"
+          [ "$code" = "200" ]
