@@ -151,7 +151,10 @@ scRev.reveal(`.home__name, .home__info,
 scRev.reveal(`.projects__card`, { interval: 100 });
 
 /*=============== DYNAMIC PROJECTS ===============*/
-const API_BASE = 'https://portfolio-rebrand.onrender.com'
+// Read projects straight from Supabase (public read via RLS policy "public_read_projects").
+// The anon key is public by design; writes still require a logged-in admin.
+const SUPABASE_URL      = 'https://qdprxrhhobghdpyftbzu.supabase.co'
+const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InFkcHJ4cmhob2JnaGRweWZ0Ynp1Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTAwMTM0NjAsImV4cCI6MjEwNTU4OTQ2MH0.grMLW8-1LTgFFwm7NmZEYDApiw8UIbaiBXwh4O-NfLg'
 
 const projectsGrid  = document.getElementById('projects-grid')
 const projectsLoader = document.getElementById('projects-loader')
@@ -201,42 +204,95 @@ function buildProjectCard(p) {
         </article>`
 }
 
-async function fetchProjects(page) {
-    const res = await fetch(`${API_BASE}/api/projects?page=${page}&limit=${PAGE_SIZE}`)
-    if (!res.ok) throw new Error('API error ' + res.status)
-    return res.json()
+const CACHE_KEY = page => `projects-cache:${page}:${PAGE_SIZE}`
+const sleep = ms => new Promise(r => setTimeout(r, ms))
+
+async function requestProjects(page, signal) {
+    const offset = (page - 1) * PAGE_SIZE
+    const url = `${SUPABASE_URL}/rest/v1/projects?select=*`
+        + `&order=order_index.asc,created_at.desc&limit=${PAGE_SIZE}&offset=${offset}`
+
+    const res = await fetch(url, {
+        signal,
+        headers: {
+            apikey: SUPABASE_ANON_KEY,
+            Authorization: `Bearer ${SUPABASE_ANON_KEY}`,
+            Prefer: 'count=exact',
+        },
+    })
+    if (!res.ok) throw new Error('Supabase error ' + res.status)
+
+    const data  = await res.json()
+    // Content-Range looks like "0-5/12"
+    const total = parseInt((res.headers.get('content-range') || '').split('/')[1], 10) || data.length
+    return {
+        data,
+        meta: { total, page, limit: PAGE_SIZE, totalPages: Math.max(1, Math.ceil(total / PAGE_SIZE)) },
+    }
+}
+
+// Timeout + retries so a slow network or brief outage doesn't blank the section
+async function fetchProjects(page, { retries = 2, timeout = 10000 } = {}) {
+    let lastErr
+    for (let attempt = 0; attempt <= retries; attempt++) {
+        const ctrl = new AbortController()
+        const timer = setTimeout(() => ctrl.abort(), timeout)
+        try {
+            const json = await requestProjects(page, ctrl.signal)
+            try { localStorage.setItem(CACHE_KEY(page), JSON.stringify(json)) } catch {}
+            return json
+        } catch (err) {
+            lastErr = err
+            if (attempt < retries) await sleep(1500 * (attempt + 1))
+        } finally {
+            clearTimeout(timer)
+        }
+    }
+    throw lastErr
+}
+
+function readCachedProjects(page) {
+    try { return JSON.parse(localStorage.getItem(CACHE_KEY(page))) } catch { return null }
+}
+
+function renderProjects({ data, meta }, page) {
+    if (projectsLoader) projectsLoader.remove()
+
+    if (page === 1) {
+        projectsGrid.innerHTML = data.map(buildProjectCard).join('')
+    } else {
+        projectsGrid.insertAdjacentHTML('beforeend', data.map(buildProjectCard).join(''))
+    }
+
+    currentPage = meta.page
+    totalPages  = meta.totalPages
+
+    if (meta.page >= meta.totalPages) {
+        loadMoreBtn.classList.add('hidden')
+        pageInfoEl.textContent = `Showing all ${meta.total} project${meta.total !== 1 ? 's' : ''}`
+    } else {
+        loadMoreBtn.classList.remove('hidden')
+        loadMoreBtn.disabled = false
+        loadMoreBtn.innerHTML = '<i class="ri-refresh-line"></i> Load More'
+        pageInfoEl.textContent = `Page ${meta.page} of ${meta.totalPages}`
+    }
+
+    scRev.reveal('.projects__card', { interval: 100 })
 }
 
 async function loadDynamicProjects(page = 1) {
     if (page === 1 && projectsLoader) projectsLoader.style.display = 'flex'
 
+    // Stale-while-revalidate: paint cached projects instantly, then refresh
+    const cached = page === 1 ? readCachedProjects(page) : null
+    if (cached) renderProjects(cached, page)
+
     try {
-        const { data, meta } = await fetchProjects(page)
-
-        if (projectsLoader) projectsLoader.remove()
-
-        if (page === 1) {
-            projectsGrid.innerHTML = data.map(buildProjectCard).join('')
-        } else {
-            projectsGrid.insertAdjacentHTML('beforeend', data.map(buildProjectCard).join(''))
-        }
-
-        currentPage = meta.page
-        totalPages  = meta.totalPages
-
-        if (meta.page >= meta.totalPages) {
-            loadMoreBtn.classList.add('hidden')
-            pageInfoEl.textContent = `Showing all ${meta.total} project${meta.total !== 1 ? 's' : ''}`
-        } else {
-            loadMoreBtn.classList.remove('hidden')
-            loadMoreBtn.disabled = false
-            loadMoreBtn.innerHTML = '<i class="ri-refresh-line"></i> Load More'
-            pageInfoEl.textContent = `Page ${meta.page} of ${meta.totalPages}`
-        }
-
-        scRev.reveal('.projects__card', { interval: 100 })
+        const fresh = await fetchProjects(page)
+        if (!cached || JSON.stringify(cached) !== JSON.stringify(fresh)) renderProjects(fresh, page)
     } catch {
-        if (projectsLoader) projectsLoader.innerHTML = '<span>Could not load projects.</span>'
+        if (cached) return
+        if (projectsLoader) projectsLoader.innerHTML = '<span>Could not load projects. Please refresh in a moment.</span>'
         loadMoreBtn.classList.add('hidden')
         pageInfoEl.textContent = ''
     }

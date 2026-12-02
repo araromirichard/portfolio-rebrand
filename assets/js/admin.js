@@ -61,7 +61,8 @@ loginForm.addEventListener('submit', async (e) => {
 
   const { error } = await sb.auth.signInWithOtp({
     email,
-    options: { emailRedirectTo: window.location.origin + '/admin.html' },
+    // Only existing users (you) can log in; don't create accounts for unknown emails
+    options: { emailRedirectTo: window.location.origin + '/admin.html', shouldCreateUser: false },
   })
 
   loginMsg.textContent = error
