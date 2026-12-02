@@ -11,7 +11,8 @@ const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY)
 let accessToken    = null
 let projectsPage   = 1
 let cachedStacks   = []
-const PER_PAGE     = 6
+const ROWS_PER_PAGE = 2   // page size = columns that fit × this
+let   perPage       = 6
 
 // ── DOM refs ──────────────────────────────────────────────────────
 const loginView  = document.getElementById('login-view')
@@ -111,18 +112,45 @@ document.querySelectorAll('.sidebar-link').forEach(link => {
 // ════════════════════════════════════════════════════
 // PROJECTS
 // ════════════════════════════════════════════════════
+// How many cards fit per row in the grid (.data-grid: minmax(280px, 1fr), gap 1.25rem)
+function gridColumns() {
+  const list   = document.getElementById('projects-list')
+  const tracks = getComputedStyle(list).gridTemplateColumns
+  if (tracks && tracks !== 'none') return tracks.split(' ').length
+  const gap = 20, min = 280
+  return Math.max(1, Math.floor((list.clientWidth + gap) / (min + gap)))
+}
+
+// Fill whole rows; the API caps limit at 20
+const calcPerPage = () => Math.min(20, gridColumns() * ROWS_PER_PAGE)
+
 async function loadProjects(page = 1) {
   projectsPage = page
+  perPage = calcPerPage()
   const list = document.getElementById('projects-list')
   list.innerHTML = '<p class="loading">Loading…</p>'
 
   try {
-    const { data, meta } = await api(`/api/projects?page=${page}&limit=${PER_PAGE}`)
+    const { data, meta } = await api(`/api/projects?page=${page}&limit=${perPage}`)
     renderProjects(data, meta)
   } catch (err) {
     list.innerHTML = `<p class="error">${err.message}</p>`
   }
 }
+
+// Re-fetch when a resize changes how many cards fit, keeping the first visible card on screen
+let resizeTimer
+window.addEventListener('resize', () => {
+  clearTimeout(resizeTimer)
+  resizeTimer = setTimeout(() => {
+    const list = document.getElementById('projects-list')
+    if (!accessToken || !list.offsetParent) return // logged out or tab hidden
+    const next = calcPerPage()
+    if (next === perPage) return
+    const firstIndex = (projectsPage - 1) * perPage
+    loadProjects(Math.floor(firstIndex / next) + 1)
+  }, 250)
+})
 
 function renderProjects(projects, meta) {
   const list       = document.getElementById('projects-list')
